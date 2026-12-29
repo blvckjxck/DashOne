@@ -168,6 +168,20 @@ impl ConfigStore {
         self.save();
     }
 
+    /// Запускать ли автозапуск свёрнутым (в трей). По умолчанию true —
+    /// прежнее поведение, когда автозапуск всегда стартовал скрытым.
+    pub fn autostart_minimized(&self) -> bool {
+        self.value
+            .get("autostart_minimized")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true)
+    }
+
+    pub fn set_autostart_minimized(&mut self, value: bool) {
+        self.obj().insert("autostart_minimized".into(), value.into());
+        self.save();
+    }
+
     pub fn last_update_checked(&self) -> i64 {
         self.value
             .get("update_last_checked_at")

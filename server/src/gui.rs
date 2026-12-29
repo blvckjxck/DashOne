@@ -82,6 +82,7 @@ struct GuiStrings {
     radio_custom: &'static str,
     btn_apply_pin: &'static str,
     chk_autostart: &'static str,
+    chk_autostart_min: &'static str,
     grp_devices: &'static str,
     devices_empty: &'static str,
     btn_forget_device: &'static str,
@@ -114,6 +115,8 @@ struct GuiStrings {
     log_pin_disabled: &'static str,
     log_autostart_on: &'static str,
     log_autostart_off: &'static str,
+    log_autostart_min_on: &'static str,
+    log_autostart_min_off: &'static str,
     log_hidden_tray: &'static str,
     log_server_stopped: &'static str,
     pin_invalid: &'static str,
@@ -140,7 +143,8 @@ const RU: GuiStrings = GuiStrings {
     radio_random: "Случайный PIN при каждом запуске",
     radio_custom: "Свой PIN:",
     btn_apply_pin: "Сохранить PIN",
-    chk_autostart: "Автозапуск при входе в Windows (в трее)",
+    chk_autostart: "Автозапуск при входе в Windows",
+    chk_autostart_min: "Запускать свёрнутым (в трее)",
     grp_devices: "Доверенные устройства",
     devices_empty: "Запомненных устройств нет",
     btn_forget_device: "Забыть",
@@ -171,8 +175,10 @@ const RU: GuiStrings = GuiStrings {
     log_pin_random: "Случайный PIN при каждом запуске включён",
     log_pin_enabled: "Защита подключений PIN включена",
     log_pin_disabled: "Защита подключений PIN выключена (менее безопасно)",
-    log_autostart_on: "Автозапуск включён (старт в трее)",
+    log_autostart_on: "Автозапуск включён",
     log_autostart_off: "Автозапуск выключён",
+    log_autostart_min_on: "Автозапуск: старт свёрнутым (в трее)",
+    log_autostart_min_off: "Автозапуск: старт с окном",
     log_hidden_tray: "Окно скрыто в трей, сервер продолжает работу",
     log_server_stopped: "Сервер остановлен из окна настроек",
     pin_invalid: "PIN должен быть ровно из 4 цифр.",
@@ -199,7 +205,8 @@ const EN: GuiStrings = GuiStrings {
     radio_random: "Random PIN on every start",
     radio_custom: "Custom PIN:",
     btn_apply_pin: "Save PIN",
-    chk_autostart: "Start with Windows (in tray)",
+    chk_autostart: "Start with Windows",
+    chk_autostart_min: "Start minimized (in tray)",
     grp_devices: "Trusted devices",
     devices_empty: "No remembered devices",
     btn_forget_device: "Forget",
@@ -230,8 +237,10 @@ const EN: GuiStrings = GuiStrings {
     log_pin_random: "Random PIN on every start enabled",
     log_pin_enabled: "PIN connection protection enabled",
     log_pin_disabled: "PIN connection protection disabled (less secure)",
-    log_autostart_on: "Autostart enabled (starts in tray)",
+    log_autostart_on: "Autostart enabled",
     log_autostart_off: "Autostart disabled",
+    log_autostart_min_on: "Autostart: start minimized (in tray)",
+    log_autostart_min_off: "Autostart: start with window",
     log_hidden_tray: "Window hidden to tray, server keeps running",
     log_server_stopped: "Server stopped from the settings window",
     pin_invalid: "PIN must be exactly 4 digits.",
@@ -447,7 +456,8 @@ impl GuiApp {
 
     fn set_autostart(&mut self, value: bool) {
         let s = self.s();
-        if win32::autostart_set(value) {
+        let minimized = self.config.lock().unwrap().autostart_minimized();
+        if win32::autostart_set(value, minimized) {
             self.autostart = value;
             if let Some(items) = &self.tray_items {
                 let _ = items.autostart.set_checked(value);
@@ -456,6 +466,21 @@ impl GuiApp {
         } else {
             self.error_text = Some(s.autostart_failed.to_string());
         }
+    }
+
+    /// «Запускать свёрнутым»: сохраняем настройку и, если автозапуск
+    /// включён, перезаписываем запись реестра с новым флагом --tray.
+    fn set_autostart_minimized(&mut self, value: bool) {
+        let s = self.s();
+        self.config.lock().unwrap().set_autostart_minimized(value);
+        if self.autostart && !win32::autostart_set(true, value) {
+            self.error_text = Some(s.autostart_failed.to_string());
+        }
+        win32::log_line(if value {
+            s.log_autostart_min_on
+        } else {
+            s.log_autostart_min_off
+        });
     }
 
     fn set_language(&mut self, lang: &str) {
@@ -701,27 +726,7 @@ impl GuiApp {
                     self.start_server();
                 }
             }
-            if ui.button(s.btn_check_updates).clicked() {
-                spawn_update_check(self.config.clone());
-            }
-            let download_enabled = self.update_info.is_some();
-            if ui
-                .add_enabled(download_enabled, egui::Button::new(s.btn_download_update))
-                .clicked()
-            {
-                if let Some(info) = self.update_info.clone() {
-                    spawn_update_download(info);
-                }
-            }
         });
-        ui.add_space(6.0);
-        let status = self.update_status_text();
-        let status_color = if self.update_kind == 1 {
-            SUCCESS
-        } else {
-            TEXT_DIM
-        };
-        ui.label(RichText::new(status).color(status_color));
         ui.add_space(10.0);
         // Журнал — тёмная утопленная карточка, заполняет остаток места.
         card(ui, s.grp_log, |ui| {
@@ -806,6 +811,12 @@ impl GuiApp {
                     let mut autostart = self.autostart;
                     if ui.checkbox(&mut autostart, s.chk_autostart).changed() {
                         self.set_autostart(autostart);
+                    }
+                    if self.autostart {
+                        let mut minimized = self.config.lock().unwrap().autostart_minimized();
+                        if ui.checkbox(&mut minimized, s.chk_autostart_min).changed() {
+                            self.set_autostart_minimized(minimized);
+                        }
                     }
                     ui.horizontal(|ui| {
                         ui.label(s.interval_label);
@@ -1129,6 +1140,8 @@ fn card(ui: &mut Ui, title: &str, add_contents: impl FnOnce(&mut Ui)) {
 
 /// Кликабельная ссылка в своём цвете: штатный виджет `Link` egui всегда
 /// рисует глобальным `hyperlink_color`, поэтому берём метку с Sense::click.
+/// Открытие — через Win32 ShellExecuteW: egui-winit без фичи "webbrowser"
+/// команду OpenUrl молча игнорирует.
 fn link(ui: &mut Ui, text: &str, url: &str, color: Color32) {
     let label = egui::Label::new(
         RichText::new(text)
@@ -1142,7 +1155,7 @@ fn link(ui: &mut Ui, text: &str, url: &str, color: Color32) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     if response.clicked() {
-        ui.open_url(egui::OpenUrl::same_tab(url));
+        win32::open_url(url);
     }
 }
 

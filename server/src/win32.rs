@@ -573,7 +573,7 @@ const AUTOSTART_VALUE: &str = "DashOneServer";
 /// выключении автозапуска, чтобы не остался битой entry на удалённый EXE.
 const LEGACY_AUTOSTART_VALUE: &str = "DashKotlinServer";
 
-pub fn autostart_set(enabled: bool) -> bool {
+pub fn autostart_set(enabled: bool, minimized: bool) -> bool {
     let hk = match reg_open(HKEY_CURRENT_USER, AUTOSTART_KEY, KEY_SET_VALUE) {
         Some(h) => h,
         None => return false,
@@ -583,8 +583,9 @@ pub fn autostart_set(enabled: bool) -> bool {
         let exe = std::env::current_exe()
             .map(|p| p.to_string_lossy().to_string())
             .unwrap_or_default();
-        // Автозапуск — в свёрнутом виде (только трей, без окна).
-        let cmd_w = wide(&format!("\"{exe}\" --tray"));
+        // Свёрнутый старт (только трей) — по настройке; иначе с окном.
+        let tray = if minimized { " --tray" } else { "" };
+        let cmd_w = wide(&format!("\"{exe}\"{tray}"));
         unsafe {
             RegSetValueExW(
                 hk,
@@ -609,6 +610,24 @@ pub fn autostart_set(enabled: bool) -> bool {
 /// Включён ли автозапуск (значение DashOneServer есть в HKCU\...\Run).
 pub fn autostart_is_set() -> bool {
     reg_query_string(HKEY_CURRENT_USER, AUTOSTART_KEY, AUTOSTART_VALUE).is_some()
+}
+
+/// Открыть URL в браузере по умолчанию (ShellExecuteW "open").
+/// egui-winit открывает ссылки только с фичей "webbrowser", а eframe у нас
+/// подключён с default-features = false, поэтому кликаем сами.
+pub fn open_url(url: &str) {
+    let url_w = wide(url);
+    let op_w = wide("open");
+    unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            op_w.as_ptr(),
+            url_w.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1, // SW_SHOWNORMAL
+        );
+    }
 }
 
 /// Запустить msiexec /i для скачанного обновления сервера.

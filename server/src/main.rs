@@ -51,7 +51,7 @@ fn usage() -> &'static str {
   --random-pin       убрать собственный PIN (случайный при каждом запуске)\n\
   --pin-off          выключить требование PIN (менее безопасно)\n\
   --pin-on           включить требование PIN\n\
-  --autostart        включить автозапуск при входе в Windows (в трее)\n\
+  --autostart        включить автозапуск при входе в Windows\n\
   --no-autostart     выключить автозапуск\n\
   --no-helper        не запускать LhmHelper.exe (температуры будут пустыми)\n\
   --no-elevate       не перезапускать с правами администратора\n\
@@ -177,7 +177,8 @@ fn run() -> i32 {
         win32::log_line("Защита подключений PIN включена");
     }
     if let Some(enabled) = args.autostart {
-        if win32::autostart_set(enabled) {
+        let minimized = config.autostart_minimized();
+        if win32::autostart_set(enabled, minimized) {
             win32::log_line(if enabled {
                 "Автозапуск включён"
             } else {

@@ -17,8 +17,9 @@ is a single native binary, with LibreHardwareMonitor polled by a tiny separate
 helper process (`LhmHelper.exe`). The server keeps the look of the previous
 Python version: a dark-themed window with tabs (Home / Settings / About) showing
 status, IP/MAC/PIN, settings, trusted devices, log and update check. It
-minimizes to the system tray instead of closing, and can start hidden in the
-tray with Windows. The WebSocket protocol on port 5069 is unchanged, so the
+minimizes to the system tray instead of closing, and with Windows it can start
+hidden in the tray or with a window — your choice in the settings. The WebSocket
+protocol on port 5069 is unchanged, so the
 feature set carries over: sensors, game FPS, terminal, task manager, power
 controls and PIN protection.
 
@@ -139,8 +140,8 @@ replies in the server's language. Telemetry is not affected by this.
   hides it to the tray (the server keeps running); double-click the tray icon
   to bring it back, and use the tray menu to check for updates, toggle
   autostart or exit. No console window is opened. The Settings switch
-  "Start with Windows (in tray)" registers autostart that launches the server
-  hidden in the tray (`--tray`). Other useful flags: `--port N`, `--no-helper`
+  "Start with Windows" registers autostart, and the extra "Start minimized
+  (in tray)" makes it launch hidden (`--tray`). Other useful flags: `--port N`, `--no-helper`
   (run without sensor temperatures). Run `DashOneServer.exe --help` for the
   full list.
 
