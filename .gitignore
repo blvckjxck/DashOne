@@ -1,0 +1,53 @@
+# Gradle / Android
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+.idea/
+*.iml
+out/
+.cxx/
+.externalNativeBuild/
+captures/
+.navigation/
+output.json
+
+# JVM crash / replay logs
+hs_err_pid*.log
+replay_pid*.log
+
+# Rust server / Server build artifacts
+target/
+server/build/
+server/dist/
+server/tools/
+*.exe
+!server/lib/PresentMon.exe
+*.msi
+*.wixobj
+*.wixpdb
+release/
+
+# Keystores & secrets
+*.jks
+*.keystore
+keystore.properties
+.env
+.env.*
+!.env.example
+
+# IDE / OS / Backups
+.vscode/
+.DS_Store
+Thumbs.db
+thumbs.db
+desktop.ini
+*.bak
+*~
+*.orig
+*.tmp
+*.log

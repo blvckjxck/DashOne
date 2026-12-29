@@ -1,0 +1,182 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DashOne Server - установщик MSI (WiX Toolset 3.14).
+
+  Сборка выполняется скриптом server\build_msi.bat (server\build_msi.ps1),
+  который берёт готовые файлы из server\dist\ (см. server\build.bat):
+    candle.exe -arch x64 -ext WixFirewallExtension -dVersion=1.0.0 -dExePath=... DashOneServer.wxs
+    light.exe  -ext WixFirewallExtension -out DashOneServer-1.0.0-x64.msi DashOneServer.wixobj
+
+  Установщик:
+    * копирует DashOneServer.exe, LhmHelper.exe и его DLL в %ProgramFiles%\DashOne Server,
+      а PresentMon.exe — в подпапку lib
+    * создаёт ярлыки в меню «Пуск» и на рабочем столе
+    * открывает порт 5069/TCP в брандмауэре Windows
+    * обновляет предыдущие версии DashOne при запуске нового MSI поверх установленной:
+      более новая версия заменяет старую, пересобранная с той же версией —
+      тоже (AllowSameVersionUpgrades), а понижение версии блокируется.
+      Запущенный сервер и его хелпер перед обновлением/удалением завершаются
+      (taskkill в CustomAction до RemoveExistingProducts), иначе их EXE
+      блокируют замену файлов.
+  Это новый продукт (свой UpgradeCode): предыдущую версию проекта (2.x)
+  перед установкой нужно удалить вручную.
+-->
+<?ifndef Version ?>
+  <?define Version = "1.0.0" ?>
+<?endif?>
+<?ifndef ExePath ?>
+  <?define ExePath = "..\dist\DashOneServer.exe" ?>
+<?endif?>
+<?ifndef HelperPath ?>
+  <?define HelperPath = "..\dist\LhmHelper.exe" ?>
+<?endif?>
+<?ifndef LhmDllPath ?>
+  <?define LhmDllPath = "..\dist\LibreHardwareMonitorLib.dll" ?>
+<?endif?>
+<?ifndef HidSharpPath ?>
+  <?define HidSharpPath = "..\dist\HidSharp.dll" ?>
+<?endif?>
+<?ifndef PresentMonPath ?>
+  <?define PresentMonPath = "..\dist\lib\PresentMon.exe" ?>
+<?endif?>
+<?ifndef IconPath ?>
+  <?define IconPath = "..\..\icon.ico" ?>
+<?endif?>
+
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:firewall="http://schemas.microsoft.com/wix/FirewallExtension">
+
+  <Product Id="*"
+           Name="DashOne Server"
+           Language="1049"
+           Codepage="1251"
+           Version="$(var.Version)"
+           Manufacturer="DashOne"
+           UpgradeCode="3DD13643-10FB-4272-A88C-EF35E98ACD32">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             Description="DashOne Server - мониторинг ПК и удалённое управление с Android"
+             Comments="Сервер мониторинга ПК для Android-приложения DashOne"
+             Keywords="DashOne,Server,Monitoring"
+             Manufacturer="DashOne" />
+
+    <!-- Автоматическое обновление: старая версия удаляется перед установкой новой.
+         AllowSameVersionUpgrades: пересборка с той же версией заменяет установленную
+         копию, а не ставится вторым продуктом рядом. Понижение версии запрещено. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  Schedule="afterInstallValidate"
+                  DowngradeErrorMessage="Установлена более новая версия DashOne Server." />
+
+    <!-- Запущенный сервер и LhmHelper блокируют свои EXE: без завершения процессов
+         MSI не сможет заменить/удалить файлы. RemoveExistingProducts при расписании
+         afterInstallValidate выполняется сразу после InstallValidate, поэтому
+         процессы нужно завершать раньше него; util:CloseApplication для этого
+         не подходит — его действие стоит в InstallExecuteSequence на 3999,
+         уже после удаления старой версии. -->
+    <CustomAction Id="KillRunningServer"
+                  Directory="SystemFolder"
+                  ExeCommand="taskkill.exe /IM DashOneServer.exe /T /F"
+                  Execute="immediate"
+                  Return="ignore" />
+    <CustomAction Id="KillRunningHelper"
+                  Directory="SystemFolder"
+                  ExeCommand="taskkill.exe /IM LhmHelper.exe /T /F"
+                  Execute="immediate"
+                  Return="ignore" />
+    <!-- Условия у CustomAction в WiX 3 нет, поэтому действия запускаются всегда:
+         при свежей установке процессов нет, и taskkill просто игнорируется
+         (Return="ignore"); при обновлении и удалении оно завершает сервер и хелпер. -->
+    <InstallExecuteSequence>
+      <Custom Action="KillRunningServer" Before="RemoveExistingProducts" />
+      <Custom Action="KillRunningHelper" Before="RemoveExistingProducts" />
+    </InstallExecuteSequence>
+
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Иконка приложения в ярлыках и «Установка и удаление программ» -->
+    <Icon Id="DashOneIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="DashOneIcon" />
+
+    <!-- 64-разрядная Windows 8.1+ (Windows 10/11 поддерживаются).
+         Порог 603, а не 1000: Windows Installer на современных Windows
+         нередко рапортует VersionNT = 603 (Windows 8.1), поэтому проверка
+         VersionNT >= 1000 ложно отказывала бы даже на Windows 11. -->
+    <Condition Message="DashOne Server требует 64-разрядную Windows 10 или новее.">
+      <![CDATA[VersionNT64 AND VersionNT >= 603]]>
+    </Condition>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="DashOne Server">
+          <Component Id="ServerExecutable" Guid="{025A2A92-2C3C-44B0-9FD6-513655000420}" Win64="yes">
+            <!-- icon.ico рядом с EXE: сервер грузит из неё иконку трея -->
+            <File Id="AppIconFile" Source="$(var.IconPath)" />
+            <File Id="DashOneServerExe"
+                  Source="$(var.ExePath)"
+                  KeyPath="yes">
+              <!-- Правило брандмауэра для WebSocket-сервера (порт 5069/TCP) -->
+              <firewall:FirewallException Id="DashOneFirewall"
+                                          Name="DashOne Server"
+                                          Port="5069"
+                                          Protocol="tcp"
+                                          Scope="any"
+                                          IgnoreFailure="yes" />
+            </File>
+          </Component>
+          <Component Id="LhmHelperFiles" Guid="{72EA4672-4D96-4ADA-BC22-9DA10FB1CB7C}" Win64="yes">
+            <File Id="LhmHelperExe" Source="$(var.HelperPath)" />
+            <File Id="LhmDll" Source="$(var.LhmDllPath)" />
+            <File Id="HidSharpDll" Source="$(var.HidSharpPath)" />
+          </Component>
+          <Directory Id="LibFolder" Name="lib">
+            <Component Id="PresentMonFile" Guid="{B4F0BB85-7F63-451E-8491-4C51DBA8B9FC}" Win64="yes">
+              <File Id="PresentMonExe" Source="$(var.PresentMonPath)" />
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+
+      <Directory Id="ProgramMenuFolder">
+        <Directory Id="ApplicationProgramsFolder" Name="DashOne Server">
+          <Component Id="ApplicationShortcuts" Guid="{23E19E77-02DB-4838-8D5E-E3947E7E1DF2}">
+            <RegistryValue Root="HKCU"
+                           Key="Software\DashOne\DashOne Server"
+                           Name="Shortcuts"
+                           Type="integer"
+                           Value="1"
+                           KeyPath="yes" />
+            <Shortcut Id="StartMenuShortcut"
+                      Directory="ApplicationProgramsFolder"
+                      Name="DashOne Server"
+                      Description="Мониторинг ПК и удалённое управление"
+                      Target="[INSTALLFOLDER]DashOneServer.exe"
+                      WorkingDirectory="INSTALLFOLDER"
+                      Icon="DashOneIcon" />
+            <Shortcut Id="DesktopShortcut"
+                      Directory="DesktopFolder"
+                      Name="DashOne Server"
+                      Description="Мониторинг ПК и удалённое управление"
+                      Target="[INSTALLFOLDER]DashOneServer.exe"
+                      WorkingDirectory="INSTALLFOLDER"
+                      Icon="DashOneIcon" />
+            <RemoveFolder Id="RemoveApplicationProgramsFolder"
+                          Directory="ApplicationProgramsFolder"
+                          On="uninstall" />
+          </Component>
+        </Directory>
+      </Directory>
+      <Directory Id="DesktopFolder" />
+      <!-- Нужен только как точка привязки для CustomAction KillRunningServer -->
+      <Directory Id="SystemFolder" />
+    </Directory>
+
+    <Feature Id="MainFeature" Title="DashOne Server" Level="1">
+      <ComponentRef Id="ServerExecutable" />
+      <ComponentRef Id="LhmHelperFiles" />
+      <ComponentRef Id="PresentMonFile" />
+      <ComponentRef Id="ApplicationShortcuts" />
+    </Feature>
+  </Product>
+</Wix>
