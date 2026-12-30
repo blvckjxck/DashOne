@@ -1,7 +1,6 @@
 // Игровая телеметрия: RTSS shared memory, MSI Afterburner (MAHM),
-// PresentMon subprocess (lib\PresentMon.exe) и фокусное окно.
-// DXGI Output Duplication из Python-версии здесь пока нет (follow-up):
-// PresentMon + RTSS покрывают большинство случаев.
+// PresentMon subprocess (lib\PresentMon.exe), DXGI Output Duplication
+// (запасной захват, dup.rs) и фокусное окно.
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read};
@@ -14,6 +13,7 @@ use std::time::{Duration, Instant};
 use std::os::windows::process::CommandExt;
 
 use crate::config;
+use crate::dup::DupTracker;
 use crate::win32;
 
 const PM_EXCLUDE: &[&str] = &[
@@ -28,7 +28,7 @@ fn excluded(name_lower: &str) -> bool {
     PM_EXCLUDE.contains(&name_lower)
 }
 
-fn fps_log(msg: &str) {
+pub(crate) fn fps_log(msg: &str) {
     let path = config::config_dir().join("fps.log");
     if let Ok(meta) = std::fs::metadata(&path) {
         if meta.len() > 256 * 1024 {
@@ -135,6 +135,7 @@ pub struct FpsTracker {
     started_at: Option<Instant>,
     cooldown_until: Instant,
     stderr_tail: Arc<Mutex<Vec<String>>>,
+    dup: DupTracker,
     fps_history: VecDeque<f64>,
     frametime_history: VecDeque<f64>,
     lang: String,
@@ -154,6 +155,7 @@ impl FpsTracker {
             started_at: None,
             cooldown_until: Instant::now(),
             stderr_tail: Arc::new(Mutex::new(Vec::new())),
+            dup: DupTracker::new(lang.clone()),
             fps_history: VecDeque::new(),
             frametime_history: VecDeque::new(),
             lang,
@@ -166,6 +168,7 @@ impl FpsTracker {
             let _ = child.kill();
             let _ = child.wait();
         }
+        self.dup.stop();
         let mut inner = self.inner.lock().unwrap();
         inner.header = None;
         inner.by_process.clear();
@@ -582,14 +585,36 @@ pub fn read_game_telemetry(tracker: &mut FpsTracker) -> serde_json::Value {
                 }
             }
         }
-        // DXGI-спасение из Python здесь опущено: без него pm остаётся None.
-        let _ = has_candidate;
         if let Some((fps, ft, l1, l01)) = pm {
             fps_val = Some(fps);
             frametime_val = Some(ft);
             fps_1_low = l1;
             fps_01_low = l01;
             is_active = true;
+        }
+
+        // 4b. Запасной захват DXGI Output Duplication: работает без прав
+        // администратора и для любых API (Vulkan/OpenGL), где PresentMon
+        // не видит кадров. Запускается, если процесс в фокусе не входит в
+        // список исключений (dwm, браузеры и т.п.) или у PM есть кандидаты.
+        if fps_val.is_none() {
+            let proc_ok = !proc_name.is_empty() && !excluded(&proc_name.to_lowercase());
+            if proc_ok || has_candidate {
+                tracker.dup.ensure();
+                let mut dstats = tracker.dup.stats();
+                if dstats.is_some() && proc_name.is_empty() {
+                    // Фокус у не-игрового окна и процесс не определился —
+                    // кадр дисплея честный, но без имени не показываем.
+                    dstats = None;
+                }
+                if let Some((fps, ft, l1, l01)) = dstats {
+                    fps_val = Some(fps);
+                    frametime_val = Some(ft);
+                    fps_1_low = l1;
+                    fps_01_low = l01;
+                    is_active = true;
+                }
+            }
         }
     }
 

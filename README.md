@@ -45,7 +45,7 @@ There are two parts: a Windows server (Rust, `server/`) and an Android app
 
 ## Installation
 
-Download both files (`DashOneServer-1.0.0-x64.msi` and `DashOne-1.0.0.apk`)
+Download both files (`DashOneServer-1.0.1-x64.msi` and `DashOne-1.0.1.apk`)
 from the Releases page.
 
 1. On the PC, first uninstall the old **DashKotlin Server** if you have it

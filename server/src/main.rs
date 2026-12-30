@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-// DashOne Server (Rust, GUI) v1.0.0
+// DashOne Server (Rust, GUI) v1.0.1
 // WebSocket-телеметрия/управление на порту 5069, протокол совместим
 // с Android-клиентом DashOne. Консоль не открывается: окно с журналом,
 // крестик сворачивает в трей, выход — из трея. Запуск с --tray
@@ -7,6 +7,7 @@
 // из терминала, лог дополнительно пишется в эту консоль.
 
 mod config;
+mod dup;
 mod exec;
 mod fps;
 mod gui;
@@ -37,6 +38,9 @@ struct Args {
     no_elevate: bool,
     tray: bool,
     help: bool,
+    /// Служебный режим: измерение FPS через DXGI Output Duplication
+    /// (запускается сервером как дочерний процесс, см. dup.rs).
+    fps_dup_helper: bool,
 }
 
 fn usage() -> &'static str {
@@ -107,6 +111,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--no-autostart" => args.autostart = Some(false),
             "--no-helper" => args.no_helper = true,
             "--no-elevate" => args.no_elevate = true,
+            "--fps-dup-helper" => args.fps_dup_helper = true,
             other => return Err(format!("Неизвестный аргумент: {other}")),
         }
         i += 1;
@@ -138,6 +143,12 @@ fn run() -> i32 {
         console_for_cli();
         println!("{}", usage());
         return 0;
+    }
+
+    // Служебный режим хелпера FPS: ни повышения прав, ни окна, ни конфига —
+    // только измерение кадров и печать в stdout (см. dup.rs).
+    if args.fps_dup_helper {
+        return dup::run_helper();
     }
 
     // Запуск из терминала — дополнительно зеркалим лог в консоль.

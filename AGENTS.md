@@ -6,7 +6,7 @@
 
 ## 🧭 Обзор проекта
 
-DashOne — продолжение проекта DashKotlin (https://github.com/blvckjxck/Dashkotlin), развивается с упором на оптимизацию; версия — v1.0.0. Состоит из двух независимых частей:
+DashOne — продолжение проекта DashKotlin (https://github.com/blvckjxck/Dashkotlin), развивается с упором на оптимизацию; версия — v1.0.1. Состоит из двух независимых частей:
 1. **Windows Server (`server/`)**: сервер на Rust с окном на egui/eframe (`src/gui.rs`, тёмная тема с вкладками как в Python-версии, трей через `tray-icon`, без консоли: подсистема windows), слушающий WebSocket на порту `5069 TCP`. Собирает телеметрию нативно (Win32 FFI в `src/win32.rs`) плюс температуры CPU/GPU через крошечный отдельный .NET-хелпер `LhmHelper.exe` (`helper/LhmHelper.cs`, библиотека `LibreHardwareMonitorLib.dll`). Настройки — окно настроек и/или CLI-флаги (`src/main.rs`), конфиг в `%APPDATA%\DashOne\`. Крестик сворачивает окно в трей (выход — из меню трея), автозапуск прописывается с флагом `--tray`, если включена галочка «Запускать свёрнутым» (по умолчанию включена; иначе автозапуск стартует с окном).
 2. **Android App (`android/`, пакет `com.dashone`)**: Клиент на Kotlin 2.0+ с UI на Jetpack Compose (Material 3). Поддерживает мульти-ПК конфигурацию, мониторинг в реальном времени, 60-секундные графики, удаленный терминал (CMD / PowerShell) и Wake-on-LAN.
 
@@ -52,10 +52,11 @@ DashOne/
 │   └── gradle/libs.versions.toml      # Каталог версий зависимостей
 │
 └── server/                            # Сервер для Windows (Rust, GUI + трей)
-    ├── Cargo.toml                     # Пакет dashone-server 1.0.0, бинарник DashOneServer
+    ├── Cargo.toml                     # Пакет dashone-server 1.0.1, бинарник DashOneServer
     ├── src/                           # main.rs (CLI+старт), gui.rs (окно/трей), updates.rs (WinHTTP),
     │                                  # server.rs (WebSocket), config.rs (PIN/токены), sensors.rs/lhm.rs
-    │                                  # (телеметрия), fps.rs, exec.rs, strings.rs, win32.rs
+    │                                  # (телеметрия), fps.rs (PresentMon/RTSS), dup.rs (DXGI
+    │                                  # Output Duplication — запасной FPS), exec.rs, strings.rs, win32.rs
     ├── helper/LhmHelper.cs            # .NET-хелпер LibreHardwareMonitor (компилируется csc.exe)
     ├── build.bat / build.ps1          # Сборка сервера и хелпера в dist\
     ├── build_msi.bat                  # Сборка MSI-установщика (WiX)
@@ -65,7 +66,7 @@ DashOne/
     ├── lib/                           # Библиотеки LibreHardwareMonitorLib.dll, HidSharp.dll, PresentMon.exe
     └── dist/
         ├── DashOneServer.exe       # Скомпилированный нативный EXE (+ LhmHelper.exe и DLL рядом)
-        └── DashOneServer-1.0.0-x64.msi  # Собранный установщик
+        └── DashOneServer-1.0.1-x64.msi  # Собранный установщик
 ```
 
 ---
@@ -253,3 +254,7 @@ make_release.bat
 4. **Wake-on-LAN в Windows**:
    * В BIOS компьютера должна быть включена опция `Wake-on-LAN` (или `PCI-E Device Power On`).
    * В свойствах сетевого адаптера в диспетчере устройств Windows на вкладке «Управление электропитанием» должна стоять галочка «Разрешить этому устройству выводить компьютер из ждущего режима».
+5. **Захват FPS (PresentMon и DXGI-запас)**:
+   * PresentMon 2.x для захвата кадров требует прав Администратора или членства в группе «Performance Log Users» — без этого сессия ETW падает с `access denied`. Сервер по умолчанию перезапускается от Администратора (UAC), но при `--no-elevate`/отказе UAC PresentMon не работает.
+   * Запасной путь — DXGI Output Duplication (`server/src/dup.rs`): отдельный процесс `DashOneServer.exe --fps-dup-helper` (скрытый флаг, не документировать в --help), меряет кадры на выходе монитора — работает без прав и для любых API (Vulkan/OpenGL). Включается автоматически, если PresentMon/RTSS/MAHM не дали FPS. Индексы vtable DXGI в dup.rs сверены с dxgi.h SDK — не менять без повторной сверки.
+   * Diagnostic-лог обоих захватов: `%APPDATA%\DashOne\fps.log` (кап 256 КБ).

@@ -38,7 +38,7 @@ LibreHardwareMonitor опрашивает крошечный отдельный 
 
 ## Установка
 
-Оба файла (`DashOneServer-1.0.0-x64.msi` и `DashOne-1.0.0.apk`) лежат на
+Оба файла (`DashOneServer-1.0.1-x64.msi` и `DashOne-1.0.1.apk`) лежат на
 странице Releases.
 
 1. На ПК сначала удалите старый **DashKotlin Server**, если он установлен
