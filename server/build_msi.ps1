@@ -10,11 +10,11 @@
 
 .EXAMPLE
     .\build_msi.ps1
-    .\build_msi.ps1 -Version 1.0.1
+    .\build_msi.ps1 -Version 1.0.2
 #>
 [CmdletBinding()]
 param(
-    [string]$Version = "1.0.1",
+    [string]$Version = "1.0.2",
     [string]$ExePath,
     [string]$OutputPath,
     [switch]$NoDownload
@@ -29,7 +29,7 @@ $buildDir  = Join-Path $serverDir "build\msi"
 $distDir   = Join-Path $serverDir "dist"
 
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {
-    throw "Версия должна быть в формате X.Y.Z (например 1.0.1), получено: '$Version'"
+    throw "Версия должна быть в формате X.Y.Z (например 1.0.2), получено: '$Version'"
 }
 
 if (-not $ExePath) { $ExePath = Join-Path $distDir "DashOneServer.exe" }

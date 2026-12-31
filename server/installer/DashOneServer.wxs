@@ -4,8 +4,8 @@
 
   Сборка выполняется скриптом server\build_msi.bat (server\build_msi.ps1),
   который берёт готовые файлы из server\dist\ (см. server\build.bat):
-    candle.exe -arch x64 -ext WixFirewallExtension -dVersion=1.0.1 -dExePath=... DashOneServer.wxs
-    light.exe  -ext WixFirewallExtension -out DashOneServer-1.0.1-x64.msi DashOneServer.wixobj
+    candle.exe -arch x64 -ext WixFirewallExtension -dVersion=1.0.2 -dExePath=... DashOneServer.wxs
+    light.exe  -ext WixFirewallExtension -out DashOneServer-1.0.2-x64.msi DashOneServer.wixobj
 
   Установщик:
     * копирует DashOneServer.exe, LhmHelper.exe и его DLL в %ProgramFiles%\DashOne Server,
@@ -22,7 +22,7 @@
   перед установкой нужно удалить вручную.
 -->
 <?ifndef Version ?>
-  <?define Version = "1.0.1" ?>
+  <?define Version = "1.0.2" ?>
 <?endif?>
 <?ifndef ExePath ?>
   <?define ExePath = "..\dist\DashOneServer.exe" ?>

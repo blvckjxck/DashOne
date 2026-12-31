@@ -117,6 +117,10 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         if (pcId != null) conns[pcId]?.processesUpdatedAt ?: 0L else 0L
     }.stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
 
+    val selectedMedia: StateFlow<MediaData> = combine(selectedPcId, pcConnections) { pcId, conns ->
+        if (pcId != null) conns[pcId]?.telemetry?.media ?: MediaData() else MediaData()
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, MediaData())
+
     // ── Tab Customization & Navigation ─────────────────────────────
     val tabConfigs: StateFlow<List<TabConfig>> = pcRepo.getTabConfigs()
         .stateIn(viewModelScope, SharingStarted.Eagerly, TabConfig.defaults())
@@ -237,6 +241,10 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
     // ── Power Control & WoL ────────────────────────────────────────
     private val _powerStatus = MutableStateFlow<String?>(null)
     val powerStatus: StateFlow<String?> = _powerStatus.asStateFlow()
+
+    // ── Media Control ──────────────────────────────────────────────
+    private val _mediaStatus = MutableStateFlow<String?>(null)
+    val mediaStatus: StateFlow<String?> = _mediaStatus.asStateFlow()
 
     // ── WebSocket clients per PC ───────────────────────────────────
     private val webSocketClients = mutableMapOf<String, TelemetryWebSocketClient>()
@@ -577,6 +585,10 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
                 "power_result" -> {
                     _powerStatus.value = packet.message ?: (if (packet.success == true) strings().actionDone else strings().actionError)
                 }
+                "media_result" -> {
+                    _mediaStatus.value = packet.message
+                        ?: if (packet.success == true) strings().actionDone else strings().actionError
+                }
                 "processes_list" -> {
                     _isLoadingProcesses.value = false
                     val final = currentConn.copy(
@@ -642,6 +654,15 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
         val conns = _pcConnections.value[activePc]
         if (conns?.isConnected != true) return
         val req = PowerActionRequest(action = action, lang = uiLanguage.value.code)
+        webSocketClients[activePc]?.send(gson.toJson(req))
+    }
+
+    /** Действие мультимедиа; level (0–100) — только для "volume_set". */
+    fun sendMediaAction(action: String, level: Float? = null) {
+        val activePc = _selectedPcId.value ?: return
+        val conns = _pcConnections.value[activePc]
+        if (conns?.isConnected != true) return
+        val req = MediaActionRequest(action = action, level = level, lang = uiLanguage.value.code)
         webSocketClients[activePc]?.send(gson.toJson(req))
     }
 
@@ -717,6 +738,10 @@ class TelemetryViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissPowerStatus() {
         _powerStatus.value = null
+    }
+
+    fun dismissMediaStatus() {
+        _mediaStatus.value = null
     }
 
     fun dismissErrorMessage() {

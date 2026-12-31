@@ -8,8 +8,8 @@ DashOne is the continuation of [DashKotlin](https://github.com/blvckjxck/Dashkot
 same idea, actively developed with a focus on optimization. It lets you keep an
 eye on your Windows PC from an Android phone: the server part runs on the PC,
 reads the hardware sensors and sends them to the phone once a second. From the
-phone you can also run commands in a terminal, end processes, lock or shut down
-the PC, and wake it up over the network.
+phone you can also run commands in a terminal, end processes, control media,
+lock or shut down the PC, and wake it up over the network.
 
 The headline change in DashOne is the server: it has been rewritten from Python
 to **Rust**, so no Python installation is needed on the PC at all — the server
@@ -40,12 +40,15 @@ There are two parts: a Windows server (Rust, `server/`) and an Android app
   key numbers underneath (there's also one with a process list).
 - A terminal (CMD or PowerShell), a task manager, and power controls
   (lock, restart, shut down, cancel a pending shutdown).
+- Media controls: play/pause, previous/next track, stop, a live volume slider
+  with the current level from the PC, mute, and seek forward/back — like a
+  remote for whatever is playing on the PC.
 - Wake-on-LAN: send a magic packet to wake a sleeping PC.
 - Tabs at the bottom can be renamed, reordered, hidden, and given different icons.
 
 ## Installation
 
-Download both files (`DashOneServer-1.0.1-x64.msi` and `DashOne-1.0.1.apk`)
+Download both files (`DashOneServer-1.0.2-x64.msi` and `DashOne-1.0.2.apk`)
 from the Releases page.
 
 1. On the PC, first uninstall the old **DashKotlin Server** if you have it
@@ -188,9 +191,11 @@ connected client. Requests from the phone are answered one by one.
 
 Server → client:
 
-- `telemetry` — CPU/GPU/RAM readings, plus the game block when a game is detected
+- `telemetry` — CPU/GPU/RAM readings, the game block when a game is detected,
+  and the current media volume/mute state
 - `exec_result` — output of a terminal command
 - `power_result` — result of a power action
+- `media_result` — result of a media action
 - `processes_list` — the current process list
 - `kill_process_result` — result of ending a process
 - `auth_required` — the connection is not authenticated yet, a PIN is needed
@@ -203,6 +208,9 @@ Client → server:
   `deviceName`) or with a remembered device `token` + `deviceId`
 - `exec` — run a command (`shell`: `cmd` or `powershell`)
 - `power` — `lock`, `restart`, `shutdown` or `cancel_shutdown`
+- `media` — media control: `play_pause`, `next`, `previous`, `stop`,
+  `volume_up`, `volume_down`, `mute`, `seek_forward`, `seek_backward`, or
+  `volume_set` with a `level` from 0 to 100
 - `get_processes` — ask for the process list
 - `kill_process` — end a process by `pid`
 
@@ -240,7 +248,8 @@ Abridged telemetry example:
     "game": {
       "active": true, "name": "Counter-Strike 2", "process": "cs2.exe",
       "fps": 164.5, "frametimeMs": 6.1, "fps1PercentLow": 118.0, "fps01PercentLow": 94.0
-    }
+    },
+    "media": { "volumePercent": 55.0, "muted": false }
   }
 }
 ```

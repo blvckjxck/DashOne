@@ -1,4 +1,4 @@
-# DashOne Server v1.0.1 (Rust)
+# DashOne Server v1.0.2 (Rust)
 
 Windows-сервер DashOne на Rust: WebSocket-протокол на порту 5069
 (совместим с Android-клиентом из `../android/`). Серверная часть проекта

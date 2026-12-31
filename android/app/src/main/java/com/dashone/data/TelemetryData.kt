@@ -15,6 +15,15 @@ data class PowerActionRequest(
     val lang: String? = null
 )
 
+/** Управление мультимедиа: play_pause / next / previous / stop / volume_* / seek_*. */
+data class MediaActionRequest(
+    val type: String = "media",
+    val action: String,
+    /** Уровень громкости 0–100 — только для action = "volume_set". */
+    val level: Float? = null,
+    val lang: String? = null
+)
+
 data class GetProcessesRequest(
     val type: String = "get_processes",
     val lang: String? = null
@@ -78,7 +87,14 @@ data class TelemetryData(
     val cpu: CpuData = CpuData(),
     val ram: RamData = RamData(),
     val gpu: GpuData = GpuData(),
-    val game: GameData = GameData()
+    val game: GameData = GameData(),
+    val media: MediaData = MediaData()
+)
+
+/** Громкость основного аудиоустройства ПК (null — нет аудиоустройства). */
+data class MediaData(
+    val volumePercent: Float? = null,
+    val muted: Boolean? = null
 )
 
 data class GameData(

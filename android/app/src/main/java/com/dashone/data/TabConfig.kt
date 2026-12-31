@@ -15,6 +15,7 @@ enum class AppTabId(
     TELEMETRY("Датчики", TabIconOption.SPEED),
     PROCESSES("Процессы", TabIconOption.LIST_ALT),
     TERMINAL("Терминал", TabIconOption.TERMINAL),
+    MEDIA("Медиа", TabIconOption.MUSIC),
     POWER("Питание", TabIconOption.POWER)
 }
 
@@ -29,6 +30,7 @@ enum class TabIconOption(val label: String) {
     APPS("Задачи"),
     TERMINAL("Терминал"),
     CODE("Консоль"),
+    MUSIC("Музыка"),
     POWER("Питание"),
     BOLT("Энергия"),
     TUNE("Параметры");
@@ -41,6 +43,7 @@ enum class TabIconOption(val label: String) {
         APPS -> Icons.Default.Apps
         TERMINAL -> Icons.Default.Terminal
         CODE -> Icons.Default.Code
+        MUSIC -> Icons.Default.MusicNote
         POWER -> Icons.Default.PowerSettingsNew
         BOLT -> Icons.Default.Bolt
         TUNE -> Icons.Default.Tune
@@ -123,6 +126,7 @@ fun AppTabId.titleFor(language: AppLanguage): String = when (language) {
         AppTabId.TELEMETRY -> "Sensors"
         AppTabId.PROCESSES -> "Processes"
         AppTabId.TERMINAL -> "Terminal"
+        AppTabId.MEDIA -> "Media"
         AppTabId.POWER -> "Power"
     }
 }
@@ -137,6 +141,7 @@ fun TabIconOption.labelFor(language: AppLanguage): String = when (language) {
         TabIconOption.APPS -> "Tasks"
         TabIconOption.TERMINAL -> "Terminal"
         TabIconOption.CODE -> "Console"
+        TabIconOption.MUSIC -> "Music"
         TabIconOption.POWER -> "Power"
         TabIconOption.BOLT -> "Energy"
         TabIconOption.TUNE -> "Settings"

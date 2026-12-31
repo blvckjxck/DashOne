@@ -118,6 +118,7 @@ extern "system" {
     fn EnumWindows(cb: Option<extern "system" fn(HHandle, isize) -> i32>, lparam: isize) -> i32;
     fn IsWindowVisible(hwnd: HHandle) -> i32;
     fn LockWorkStation() -> i32;
+    fn keybd_event(b_vk: u8, b_scan: u8, dw_flags: u32, dw_extra_info: usize);
 }
 
 #[link(name = "advapi32")]
@@ -473,6 +474,17 @@ pub fn processor_times() -> Option<Vec<(u64, u64, u64)>> {
 pub fn lock_workstation() {
     unsafe {
         LockWorkStation();
+    }
+}
+
+/// Отправить нажатие клавиши (вниз + вверх). Медиаклавиши оболочка Windows
+/// маршрутизирует в активную мультимедийную сессию (SMTC), поэтому работает
+/// даже когда плеер свёрнут; обычные клавиши (стрелки) уходят в фокус.
+pub fn send_key(vk: u16) {
+    const KEYEVENTF_KEYUP: u32 = 0x0002;
+    unsafe {
+        keybd_event(vk as u8, 0, 0, 0);
+        keybd_event(vk as u8, 0, KEYEVENTF_KEYUP, 0);
     }
 }
 

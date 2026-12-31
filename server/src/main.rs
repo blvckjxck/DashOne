@@ -1,5 +1,5 @@
 #![windows_subsystem = "windows"]
-// DashOne Server (Rust, GUI) v1.0.1
+// DashOne Server (Rust, GUI) v1.0.2
 // WebSocket-телеметрия/управление на порту 5069, протокол совместим
 // с Android-клиентом DashOne. Консоль не открывается: окно с журналом,
 // крестик сворачивает в трей, выход — из трея. Запуск с --tray
@@ -12,6 +12,7 @@ mod exec;
 mod fps;
 mod gui;
 mod lhm;
+mod media;
 mod sensors;
 mod server;
 mod strings;

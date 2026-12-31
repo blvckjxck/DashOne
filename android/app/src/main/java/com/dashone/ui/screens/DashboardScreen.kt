@@ -22,6 +22,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,6 +56,7 @@ import com.dashone.viewmodel.TelemetryViewModel
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 
 // ─────────────────────────── Main Screen ─────────────────────────────
 
@@ -75,6 +78,7 @@ fun MainScreen(viewModel: TelemetryViewModel) {
     val errorMessage by viewModel.errorMessage.collectAsState()
     val powerStatus by viewModel.powerStatus.collectAsState()
     val processActionStatus by viewModel.processActionStatus.collectAsState()
+    val mediaStatus by viewModel.mediaStatus.collectAsState()
 
     val cpuTempHistory by viewModel.selectedCpuTempHistory.collectAsState()
     val cpuFreqHistory by viewModel.selectedCpuFreqHistory.collectAsState()
@@ -172,6 +176,15 @@ fun MainScreen(viewModel: TelemetryViewModel) {
             scope.launch {
                 snackbarHostState.showSnackbar(it)
                 viewModel.dismissPowerStatus()
+            }
+        }
+    }
+
+    LaunchedEffect(mediaStatus) {
+        mediaStatus?.let {
+            scope.launch {
+                snackbarHostState.showSnackbar(it)
+                viewModel.dismissMediaStatus()
             }
         }
     }
@@ -424,6 +437,10 @@ fun MainScreen(viewModel: TelemetryViewModel) {
                             currentProfile = currentProfile
                         )
                         AppTabId.TERMINAL -> TerminalTab(
+                            viewModel = viewModel,
+                            currentProfile = currentProfile
+                        )
+                        AppTabId.MEDIA -> MediaTab(
                             viewModel = viewModel,
                             currentProfile = currentProfile
                         )
@@ -3134,6 +3151,209 @@ fun PowerTab(
                     Icon(Icons.Default.Cancel, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text(s.cancelTimerButton)
+                }
+            }
+        }
+    }
+}
+
+// ─────────────────────────── Media Tab ───────────────────────────────
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MediaTab(
+    viewModel: TelemetryViewModel,
+    currentProfile: PcProfile? = null
+) {
+    val s = LocalAppStrings.current
+    val media by viewModel.selectedMedia.collectAsState()
+    // Локальное значение слайдера: сбрасывается на актуальное с сервера
+    // (громкость могли менять и на самом ПК), отправляется по отпуску пальца.
+    var volume by remember(media.volumePercent) {
+        mutableStateOf(media.volumePercent ?: 0f)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        currentProfile?.let { pc ->
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color(pc.accentColor).copy(alpha = 0.08f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = pc.icon.toImageVector(),
+                        contentDescription = null,
+                        tint = Color(pc.accentColor),
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = s.fmt(s.mediaManagingPc, pc.name, pc.shortIp),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color(pc.accentColor),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        // Воспроизведение: предыдущий/пауза/следующий/стоп
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(
+                    s.mediaPlaybackTitle,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    s.mediaPlaybackSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalIconButton(onClick = { viewModel.sendMediaAction("previous") }) {
+                        Icon(Icons.Default.SkipPrevious, contentDescription = s.prevTrackDesc)
+                    }
+                    FilledIconButton(
+                        onClick = { viewModel.sendMediaAction("play_pause") },
+                        modifier = Modifier.size(64.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.PlayArrow,
+                            contentDescription = s.playPauseDesc,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                    FilledTonalIconButton(onClick = { viewModel.sendMediaAction("next") }) {
+                        Icon(Icons.Default.SkipNext, contentDescription = s.nextTrackDesc)
+                    }
+                    FilledTonalIconButton(onClick = { viewModel.sendMediaAction("stop") }) {
+                        Icon(Icons.Default.Stop, contentDescription = s.stopDesc)
+                    }
+                }
+            }
+        }
+
+        // Громкость: слайдер + переключатель mute
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        s.volumeTitle,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = if (media.muted == true) {
+                            s.volumeMuted
+                        } else {
+                            s.fmt(s.volumePercentLabel, volume.roundToInt())
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (media.muted == true) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { viewModel.sendMediaAction("mute") }) {
+                        Icon(
+                            imageVector = if (media.muted == true) {
+                                Icons.AutoMirrored.Filled.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Filled.VolumeUp
+                            },
+                            contentDescription = s.muteToggleDesc,
+                            tint = if (media.muted == true) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                    }
+                    Slider(
+                        value = volume.coerceIn(0f, 100f),
+                        onValueChange = { volume = it },
+                        onValueChangeFinished = {
+                            viewModel.sendMediaAction("volume_set", volume)
+                        },
+                        valueRange = 0f..100f,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // Перемотка: шаг зависит от плеера на ПК (стрелки влево/вправо)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(
+                    s.seekTitle,
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    s.seekHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.Gray
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { viewModel.sendMediaAction("seek_backward") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.FastRewind, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.seekBackButton)
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.sendMediaAction("seek_forward") },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.FastForward, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.seekForwardButton)
+                    }
                 }
             }
         }

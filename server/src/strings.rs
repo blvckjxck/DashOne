@@ -16,6 +16,11 @@ pub struct Strings {
     pub kill_done_fallback: &'static str,
     pub kill_error_fallback: &'static str,
     pub kill_timeout: &'static str,
+    pub media_done: &'static str,
+    pub media_volume_set: &'static str,
+    pub media_unknown: &'static str,
+    pub media_level_invalid: &'static str,
+    pub media_volume_failed: &'static str,
     pub thread_name: &'static str,
 }
 
@@ -34,6 +39,11 @@ const RU: Strings = Strings {
     kill_done_fallback: "Процесс (PID {pid}) завершен",
     kill_error_fallback: "Ошибка завершения (код {code})",
     kill_timeout: "Таймаут завершения процесса PID {pid}",
+    media_done: "Действие мультимедиа выполнено",
+    media_volume_set: "Громкость: {level}%",
+    media_unknown: "Неизвестное действие: {action}",
+    media_level_invalid: "Уровень громкости должен быть числом от 0 до 100",
+    media_volume_failed: "Не удалось изменить громкость: аудиоустройство недоступно",
     thread_name: "Поток {n}",
 };
 
@@ -52,6 +62,11 @@ const EN: Strings = Strings {
     kill_done_fallback: "Process (PID {pid}) ended",
     kill_error_fallback: "Failed to end process (code {code})",
     kill_timeout: "Timed out ending process PID {pid}",
+    media_done: "Media action done",
+    media_volume_set: "Volume: {level}%",
+    media_unknown: "Unknown action: {action}",
+    media_level_invalid: "Volume level must be a number from 0 to 100",
+    media_volume_failed: "Failed to change volume: audio device unavailable",
     thread_name: "Thread {n}",
 };
 

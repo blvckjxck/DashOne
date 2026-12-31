@@ -16,6 +16,7 @@ use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Message};
 
 use crate::config::{now_ms, ConfigStore, TrustedDevices};
 use crate::exec;
+use crate::media;
 use crate::sensors::TelemetryState;
 use crate::win32;
 
@@ -331,6 +332,17 @@ impl ServerState {
                     .await;
                 if let Ok(result) = result {
                     let _ = tx.send(OutMsg::Text(merged_json("power_result", result)));
+                }
+            }
+            "media" => {
+                let action = msg_str(&msg, "action").to_string();
+                let level = msg.get("level").cloned().unwrap_or(serde_json::Value::Null);
+                win32::log_line(&format!("Медиа [{action}] от {addr}"));
+                let result =
+                    tokio::task::spawn_blocking(move || media::media_action(&action, &level, &lang))
+                        .await;
+                if let Ok(result) = result {
+                    let _ = tx.send(OutMsg::Text(merged_json("media_result", result)));
                 }
             }
             "get_processes" => {

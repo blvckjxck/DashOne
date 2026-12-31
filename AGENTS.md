@@ -6,9 +6,9 @@
 
 ## 🧭 Обзор проекта
 
-DashOne — продолжение проекта DashKotlin (https://github.com/blvckjxck/Dashkotlin), развивается с упором на оптимизацию; версия — v1.0.1. Состоит из двух независимых частей:
+DashOne — продолжение проекта DashKotlin (https://github.com/blvckjxck/Dashkotlin), развивается с упором на оптимизацию; версия — v1.0.2. Состоит из двух независимых частей:
 1. **Windows Server (`server/`)**: сервер на Rust с окном на egui/eframe (`src/gui.rs`, тёмная тема с вкладками как в Python-версии, трей через `tray-icon`, без консоли: подсистема windows), слушающий WebSocket на порту `5069 TCP`. Собирает телеметрию нативно (Win32 FFI в `src/win32.rs`) плюс температуры CPU/GPU через крошечный отдельный .NET-хелпер `LhmHelper.exe` (`helper/LhmHelper.cs`, библиотека `LibreHardwareMonitorLib.dll`). Настройки — окно настроек и/или CLI-флаги (`src/main.rs`), конфиг в `%APPDATA%\DashOne\`. Крестик сворачивает окно в трей (выход — из меню трея), автозапуск прописывается с флагом `--tray`, если включена галочка «Запускать свёрнутым» (по умолчанию включена; иначе автозапуск стартует с окном).
-2. **Android App (`android/`, пакет `com.dashone`)**: Клиент на Kotlin 2.0+ с UI на Jetpack Compose (Material 3). Поддерживает мульти-ПК конфигурацию, мониторинг в реальном времени, 60-секундные графики, удаленный терминал (CMD / PowerShell) и Wake-on-LAN.
+2. **Android App (`android/`, пакет `com.dashone`)**: Клиент на Kotlin 2.0+ с UI на Jetpack Compose (Material 3). Поддерживает мульти-ПК конфигурацию, мониторинг в реальном времени, 60-секундные графики, удаленный терминал (CMD / PowerShell), управление мультимедиа и Wake-on-LAN.
 
 ---
 
@@ -40,7 +40,7 @@ DashOne/
 │   │           │   ├── components/
 │   │           │   │   └── MetricCard.kt  # Карточки CPU/GPU/RAM и Sparkline графики
 │   │           │   ├── screens/
-│   │           │   │   └── DashboardScreen.kt # Основной экран, диалоги, дашборд, терминал, питание
+│   │           │   │   └── DashboardScreen.kt # Основной экран, диалоги, дашборд, терминал, медиа, питание
 │   │           │   └── theme/
 │   │           │       ├── Color.kt       # Цветовая палитра и хелперы tempColor / loadColor
 │   │           │       ├── Theme.kt       # Тема Material 3
@@ -52,11 +52,12 @@ DashOne/
 │   └── gradle/libs.versions.toml      # Каталог версий зависимостей
 │
 └── server/                            # Сервер для Windows (Rust, GUI + трей)
-    ├── Cargo.toml                     # Пакет dashone-server 1.0.1, бинарник DashOneServer
+    ├── Cargo.toml                     # Пакет dashone-server 1.0.2, бинарник DashOneServer
     ├── src/                           # main.rs (CLI+старт), gui.rs (окно/трей), updates.rs (WinHTTP),
     │                                  # server.rs (WebSocket), config.rs (PIN/токены), sensors.rs/lhm.rs
     │                                  # (телеметрия), fps.rs (PresentMon/RTSS), dup.rs (DXGI
-    │                                  # Output Duplication — запасной FPS), exec.rs, strings.rs, win32.rs
+    │                                  # Output Duplication — запасной FPS), exec.rs, media.rs
+    │                                  # (мультимедиа: клавиши + COM-громкость), strings.rs, win32.rs
     ├── helper/LhmHelper.cs            # .NET-хелпер LibreHardwareMonitor (компилируется csc.exe)
     ├── build.bat / build.ps1          # Сборка сервера и хелпера в dist\
     ├── build_msi.bat                  # Сборка MSI-установщика (WiX)
@@ -66,7 +67,7 @@ DashOne/
     ├── lib/                           # Библиотеки LibreHardwareMonitorLib.dll, HidSharp.dll, PresentMon.exe
     └── dist/
         ├── DashOneServer.exe       # Скомпилированный нативный EXE (+ LhmHelper.exe и DLL рядом)
-        └── DashOneServer-1.0.1-x64.msi  # Собранный установщик
+        └── DashOneServer-1.0.2-x64.msi  # Собранный установщик
 ```
 
 ---
@@ -115,10 +116,18 @@ DashOne/
       "fps01PercentLow": 94.0,
       "frametimeHistory": [6.2, 6.1, 5.9, 6.5],
       "fpsHistory": [162.0, 164.5]
+    },
+    "media": {
+      "volumePercent": 55.0,
+      "muted": false
     }
   }
 }
 ```
+
+Блок `media` — громкость и mute основного аудиоустройства ПК (читается раз в
+секунду через COM `IAudioEndpointVolume`, см. `server/src/media.rs`); если
+аудиоустройства нет, поля равны `null`.
 
 #### Б. Результат команды (`type: "exec_result"`)
 ```json
@@ -137,6 +146,16 @@ DashOne/
   "action": "lock",
   "success": true,
   "message": "Экран заблокирован"
+}
+```
+
+#### Г. Результат действия мультимедиа (`type: "media_result"`)
+```json
+{
+  "type": "media_result",
+  "action": "volume_set",
+  "success": true,
+  "message": "Громкость: 55%"
 }
 ```
 
@@ -159,7 +178,19 @@ DashOne/
 }
 ```
 
-#### В. Авторизация (`type: "auth"`) — обязательна до любых других запросов
+#### В. Управление мультимедиа
+```json
+{ "type": "media", "action": "play_pause" }
+{ "type": "media", "action": "volume_set", "level": 55 }
+```
+Действия: `play_pause`, `next`, `previous` (или `prev`), `stop`, `volume_up`,
+`volume_down`, `mute` (переключение), `seek_forward`, `seek_backward`,
+`volume_set` (с обязательным `level` 0–100). Ответ — `media_result` (см. выше).
+Транспортные клавиши и громкость шлются как системные медиаклавиши
+(`keybd_event`), `volume_set` — через COM `IAudioEndpointVolume`
+(`server/src/media.rs`); строгая авторизация распространяется и на `media`.
+
+#### Г. Авторизация (`type: "auth"`) — обязательна до любых других запросов
 ```json
 { "type": "auth", "pin": "1234", "remember": true, "deviceId": "<uuid>", "deviceName": "Pixel 8" }
 { "type": "auth", "token": "<hex>", "deviceId": "<uuid>" }
@@ -258,3 +289,9 @@ make_release.bat
    * PresentMon 2.x для захвата кадров требует прав Администратора или членства в группе «Performance Log Users» — без этого сессия ETW падает с `access denied`. Сервер по умолчанию перезапускается от Администратора (UAC), но при `--no-elevate`/отказе UAC PresentMon не работает.
    * Запасной путь — DXGI Output Duplication (`server/src/dup.rs`): отдельный процесс `DashOneServer.exe --fps-dup-helper` (скрытый флаг, не документировать в --help), меряет кадры на выходе монитора — работает без прав и для любых API (Vulkan/OpenGL). Включается автоматически, если PresentMon/RTSS/MAHM не дали FPS. Индексы vtable DXGI в dup.rs сверены с dxgi.h SDK — не менять без повторной сверки.
    * Diagnostic-лог обоих захватов: `%APPDATA%\DashOne\fps.log` (кап 256 КБ).
+
+6. **Мультимедиа (клавиши, громкость, перемотка)**:
+   * Медиаклавиши (`VK_MEDIA_*`, `VK_VOLUME_*`) шлются через `keybd_event` (`send_key` в `win32.rs`) — оболочка Windows маршрутизирует их в активную мультимедийную сессию (SMTC), поэтому работают даже когда плеер свёрнут; прав Администратора не нужно.
+   * Абсолютная громкость и mute — через COM `IAudioEndpointVolume` (`server/src/media.rs`): COM инициализируется/освобождается на вызывающем потоке (потоки `spawn_blocking`), интерфейс создаётся заново на каждый вызов. GUID и индексы vtable сверены с заголовками SDK (mmdeviceapi.h, endpointvolume.h) и на живом устройстве — не менять без повторной сверки. Внимание: `Activate` у `IMMDevice` — слот 3, а не 6.
+   * Перемотки в медиаклавишах нет — `seek_forward`/`seek_backward` шлют стрелки вправо/влево; шаг зависит от плеера на ПК (браузеры, VLC, Media Player).
+   * Телеметрия содержит блок `media` (`volumePercent`, `muted`), читаемый раз в секунду; при отсутствии аудиоустройства поля `null` — UI должен это переживать.

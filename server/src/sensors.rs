@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use crate::config;
 use crate::fps::{read_game_telemetry, FpsTracker};
 use crate::lhm::LhmState;
+use crate::media;
 use crate::strings::strings;
 use crate::win32;
 
@@ -337,6 +338,9 @@ impl TelemetryState {
             read_game_telemetry(&mut tracker)
         };
 
+        // Громкость основного аудиоустройства — для слайдера в приложении.
+        let media_state = media::volume_state();
+
         serde_json::json!({
             "timestamp": config::now_ms(),
             "macAddress": self.mac,
@@ -361,6 +365,10 @@ impl TelemetryState {
                 "vramTotalMb": vram_total,
             },
             "game": game,
+            "media": {
+                "volumePercent": media_state.map(|(v, _)| win32::round1(v)),
+                "muted": media_state.map(|(_, m)| m),
+            },
         })
     }
 }
